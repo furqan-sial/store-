@@ -27,26 +27,28 @@ h1,h2,h3{font-family:'Bricolage Grotesque',system-ui,sans-serif}
 <script>window.react=window.React</script>
 <script src="https://cdn.jsdelivr.net/npm/lucide-react@0.383.0/dist/umd/lucide-react.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const {useState,useEffect}=React, html=htm.bind(React.createElement), L=window.LucideReact||{};
 const I=({n,s=18})=>L[n]?React.createElement(L[n],{size:s,'aria-hidden':true}):null;
 const art=(e,c)=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${c}"/><circle cx="50" cy="50" r="34" fill="#fff" opacity=".45"/><text x="50" y="65" font-size="42" text-anchor="middle">${e}</text></svg>`);
-const DEMO={settings:{name:'Anarkali Corner',phone:'',cur:'PKR',fee:200,link:''},products:[
+const DEMO={settings:{name:'Anarkali Corner',phone:'',cur:'PKR',fee:200},products:[
 {id:1,name:'Block-print cotton dupatta',price:1850,cat:'Clothing',stock:true,img:art('🧣','#e58f7b')},
 {id:2,name:'Handmade Peshawari chappal',price:4500,cat:'Footwear',stock:true,img:art('👞','#c9a06a')},
 {id:3,name:'Multani blue pottery mug',price:950,cat:'Home',stock:true,img:art('☕','#5b9bd5')},
 {id:4,name:'Sohan halwa gift box (500 g)',price:1200,cat:'Food',stock:true,img:art('🎁','#f4b63f')}]};
-const KEY='mini-store-v1';
-const load=()=>{try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings&&Array.isArray(d.products))return d}catch(e){}return DEMO};
+const db=window.supabase.createClient('https://adaroacmcphqwekuzkwh.supabase.co','sb_publishable_N0Vd685GgD9IvUs3ZDrEDQ_Tx_PoLxp');
+const rpc=async(fn,args)=>{const {data,error}=await db.rpc(fn,args);if(error)throw new Error(error.code==='PGRST202'?'Database not set up yet. Run setup.sql in Supabase.':error.message);return data};
+const shape=r=>({settings:{...DEMO.settings,...r.config},products:Array.isArray(r.products)?r.products:[]});
+const why={bad_pin:'Wrong PIN for this store.',locked:'Too many wrong PINs. Try again in 15 minutes.',invalid:'Check the store slug and PIN.'};
 const Pic=({p,c})=>{const [bad,setBad]=useState(false);useEffect(()=>setBad(false),[p.img]);return html`<img class=${c+' object-cover'} alt=${p.name} src=${!bad&&p.img?p.img:art('🛍️','#9bb8ab')} onError=${()=>setBad(true)}/>`};
 const Field=({label,children})=>html`<label class="block text-sm font-medium"><span class="mute">${label}</span><div class="mt-1">${children}</div></label>`;
 const blank={name:'',price:'',cat:'',stock:true,img:''};
 
-function Dashboard({data,setData}){
+function Dashboard({data,setData,slug}){
  const s=data.settings, set=(k,v)=>setData(d=>({...d,settings:{...d.settings,[k]:v}}));
  const [f,setF]=useState(blank),[del,setDel]=useState(null),[err,setErr]=useState(''),[copied,setCopied]=useState('');
- const slug=s.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'store';
- const link=s.link.trim()||'https://ministore.example/'+slug;
+ const link=window.location.origin+window.location.pathname+'?shop='+slug;
  const save=()=>{if(!f.name.trim()||f.price===''||!(Number(f.price)>=0))return setErr('Add a name and a price of 0 or more.');
   const p={...f,name:f.name.trim(),cat:f.cat.trim()||'Other',price:Number(f.price),id:f.id||Date.now()};
   setData(d=>({...d,products:f.id?d.products.map(x=>x.id===p.id?p:x):[...d.products,p]}));setF(blank);setErr('')};
@@ -62,12 +64,11 @@ function Dashboard({data,setData}){
    <${Field} label="Store name">${sinp('name','Your store')}<//>
    <${Field} label="WhatsApp number with country code">${sinp('phone','923XXXXXXXXX','tel')}<//>
    <div class="grid grid-cols-2 gap-3"><${Field} label="Currency">${sinp('cur','PKR')}<//><${Field} label="Delivery fee">${sinp('fee','0','number')}<//></div>
-   <${Field} label="Public store link (optional)">${sinp('link','Paste your shared page link','url')}<//>
   </section>
   <section class="card p-5 space-y-3"><h2 class="text-xl font-extrabold">Your store link</h2>
    <div class="rounded-xl p-3 text-sm break-all select-all" style=${{background:'var(--bubble)'}}><b>${s.name||'Your store'}</b><br/>${link}</div>
-   ${!s.link.trim()&&html`<p class="text-sm mute">This is a sample address and will not open. Paste a real link above before sharing.</p>`}
-   <div class="flex gap-2"><button class="btn flex-1" onClick=${copy}><${I} n="Copy"/>Copy link</button>
+   <p class="text-sm mute">Save your changes to the cloud before sharing.</p>
+   <div class="flex gap-2"><button class="btn flex-1" onClick=${copy}><${I} n="Copy"/>Copy Live Customer Link</button>
    <a class="btn go flex-1" target="_blank" rel="noopener noreferrer" href=${'https://wa.me/?text='+encodeURIComponent(`Order from ${s.name} here: ${link}`)}><${I} n="Share2"/>Share to WhatsApp</a></div>
    <p class="text-sm mute" role="status">${copied}</p></section>
  </div>
@@ -84,7 +85,7 @@ function Dashboard({data,setData}){
    <button class="btn" aria-label=${'Delete '+p.name} onClick=${()=>{if(del!==p.id)return setDel(p.id);setData(d=>({...d,products:d.products.filter(x=>x.id!==p.id)}));if(f.id===p.id)setF(blank)}}>${del===p.id?'Confirm delete':html`<${I} n="Trash2"/>`}</button></li>`)}</ul>
  </section></div>`}
 
-function Storefront({data}){
+function Storefront({data,full}){
  const s=data.settings, money=n=>`${s.cur} ${n.toLocaleString()}`;
  const [cat,setCat]=useState('All'),[cart,setCart]=useState({}),[open,setOpen]=useState(false),[who,setWho]=useState({name:'',addr:'',pay:'Cash on Delivery'}),[sent,setSent]=useState(null),[err,setErr]=useState('');
  const cats=['All',...new Set(data.products.map(p=>p.cat))], active=cats.includes(cat)?cat:'All';
@@ -94,7 +95,7 @@ function Storefront({data}){
   const msg=[`🛒 *New order: ${s.name}*`,'',...items.map((p,i)=>`${i+1}. ${p.name}\n    ${cart[p.id]} × ${money(p.price)} = ${money(p.price*cart[p.id])}`),'',`Subtotal: ${money(sub)}`,`Delivery: ${money(fee)}`,`*Total: ${money(sub+fee)}*`,'',`👤 Name: ${who.name.trim()}`,`📍 Address: ${who.addr.trim()}`,`💳 Payment: ${who.pay}`].join('\n');
   let n=s.phone.replace(/\D/g,'').replace(/^00/,'');if(/^03\d{9}$/.test(n))n='92'+n.slice(1);
   const url=`https://wa.me/${n}?text=${encodeURIComponent(msg)}`;setSent({msg,url,n});window.open(url,'_blank','noopener')};
- return html`<div class="mx-auto max-w-[390px] rounded-[36px] border-8 overflow-hidden relative h-[720px] flex flex-col" style=${{borderColor:'var(--ink)',background:'var(--bg)'}}>
+ return html`<div class=${'mx-auto overflow-hidden relative flex flex-col '+(full?'max-w-[480px] h-[100dvh]':'max-w-[390px] h-[720px] rounded-[36px] border-8')} style=${{borderColor:'var(--ink)',background:'var(--bg)'}}>
   <header class="p-4 flex justify-between items-center text-white" style=${{background:'var(--go)'}}><div><h2 class="text-xl font-extrabold">${s.name||'Your store'}</h2><p class="text-sm">Delivery ${money(fee)}</p></div>
    <button class="btn" style=${{background:'var(--sun)',color:'#0f2a22'}} onClick=${()=>setOpen(true)} aria-label="Open cart"><${I} n="ShoppingBag"/>${count}</button></header>
   <nav class="flex gap-2 p-3 overflow-x-auto shrink-0">${cats.map(c=>html`<button key=${c} class=${'btn text-sm whitespace-nowrap '+(active===c?'go':'')} onClick=${()=>setCat(c)}>${c}</button>`)}</nav>
@@ -119,14 +120,38 @@ function Storefront({data}){
    <div class="flex gap-2"><a class="btn go flex-1" href=${sent.url} target="_blank" rel="noopener noreferrer">Open WhatsApp</a><button class="btn" onClick=${()=>setSent(null)}>Close</button></div></div></div>`}
  </div>`}
 
-function App(){
- const [data,setData]=useState(load),[view,setView]=useState('dash'),[warn,setWarn]=useState(false);
- useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(data));setWarn(false)}catch(e){setWarn(true)}},[data]);
- return html`<main class="max-w-6xl mx-auto p-4"><header class="flex flex-wrap gap-3 justify-between items-center mb-5"><h1 class="text-2xl font-extrabold">Mini-Store Builder</h1>
-  <div class="card flex p-1 gap-1">${[['dash','LayoutDashboard','Merchant dashboard'],['shop','Smartphone','Customer storefront']].map(([v,n,t])=>html`<button key=${v} class=${'btn text-sm '+(view===v?'go':'')} aria-pressed=${view===v} onClick=${()=>setView(v)}><${I} n=${n}/>${t}</button>`)}</div></header>
-  ${warn&&html`<p class="card p-3 mb-4" role="alert">Changes could not be saved in this browser. Try smaller photos.</p>`}
-  ${view==='dash'?html`<${Dashboard} data=${data} setData=${setData}/>`:html`<${Storefront} data=${data}/>`}</main>`}
-ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
+const Screen=({title,children})=>html`<main class="min-h-[100dvh] grid place-items-center p-4"><div class="card p-6 w-full max-w-sm space-y-4 text-center"><h1 class="text-2xl font-extrabold">${title}</h1>${children}</div></main>`;
+
+function Shop({slug}){
+ const [st,setSt]=useState({state:'loading'});
+ const get=async()=>{setSt({state:'loading'});try{const r=await rpc('get_store',{p_slug:slug});if(!r)return setSt({state:'missing'});const data=shape(r);document.title=data.settings.name;setSt({state:'ok',data})}catch(e){setSt({state:'error'})}};
+ useEffect(()=>{get()},[]);
+ if(st.state==='ok')return html`<${Storefront} data=${st.data} full=${true}/>`;
+ if(st.state==='loading')return html`<${Screen} title="Opening store…"/>`;
+ if(st.state==='missing')return html`<${Screen} title="Store Not Found"><p class="mute">Check the link with the seller and try again.</p><//>`;
+ return html`<${Screen} title="Could not load the store"><p class="mute">Check your connection.</p><button class="btn go" onClick=${get}>Try again</button><//>`}
+
+function Portal(){
+ const [f,setF]=useState({slug:'',pin:''}),[auth,setAuth]=useState(null),[data,setData]=useState(null),[saved,setSaved]=useState(null),[busy,setBusy]=useState(false),[msg,setMsg]=useState(''),[view,setView]=useState('dash');
+ const dirty=data!==saved;
+ useEffect(()=>{if(!dirty)return;const h=e=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',h);return()=>window.removeEventListener('beforeunload',h)},[dirty]);
+ const login=async()=>{const slug=f.slug.trim();if(!/^[a-z0-9-]{3,40}$/.test(slug))return setMsg('Slug: 3 to 40 lowercase letters, numbers or hyphens.');if(!/^\d{4}$/.test(f.pin))return setMsg('PIN must be exactly 4 digits.');
+  setBusy(true);setMsg('');try{const start={...DEMO.settings,name:slug.split('-').filter(Boolean).map(w=>w[0].toUpperCase()+w.slice(1)).join(' ')};
+   const r=await rpc('open_store',{p_slug:slug,p_pin:f.pin,p_config:start,p_products:DEMO.products});
+   if(r.status!=='ok')setMsg(why[r.status]);else{const d=shape(r);setData(d);setSaved(d);setAuth({slug,pin:f.pin});setMsg(r.created?'New store created at '+slug:'Store loaded')}}catch(e){setMsg(e.message)}setBusy(false)};
+ const cloud=async()=>{const snap=data;setBusy(true);setMsg('');try{const r=await rpc('save_store',{p_slug:auth.slug,p_pin:auth.pin,p_config:snap.settings,p_products:snap.products});
+   if(r.status==='ok'){setSaved(snap);setMsg('Saved to cloud')}else setMsg(why[r.status])}catch(e){setMsg('Not saved: '+e.message)}setBusy(false)};
+ if(!auth)return html`<${Screen} title="Merchant login"><p class="mute">Enter your store, or pick a new slug to claim it.</p>
+  <input class="in" aria-label="Store slug" placeholder="lahore-bakes" autoCapitalize="none" value=${f.slug} onChange=${e=>setF({...f,slug:e.target.value.toLowerCase().replace(/\s+/g,'-')})}/>
+  <input class="in" aria-label="4-digit PIN" placeholder="4-digit PIN" type="password" inputMode="numeric" maxLength="4" value=${f.pin} onChange=${e=>setF({...f,pin:e.target.value.replace(/\D/g,'')})} onKeyDown=${e=>e.key==='Enter'&&!busy&&login()}/>
+  <button class="btn go w-full" disabled=${busy} onClick=${login}>${busy?'Checking…':'Open my store'}</button><p class="text-sm" role="alert">${msg}</p><//>`;
+ return html`<main class="max-w-6xl mx-auto p-4"><header class="flex flex-wrap gap-3 justify-between items-center mb-3"><h1 class="text-2xl font-extrabold">Mini-Store Builder</h1>
+  <div class="card flex p-1 gap-1">${[['dash','LayoutDashboard','Merchant dashboard'],['shop','Smartphone','Customer storefront']].map(([v,n,t])=>html`<button key=${v} class=${'btn text-sm '+(view===v?'go':'')} onClick=${()=>setView(v)}><${I} n=${n}/>${t}</button>`)}</div></header>
+  <div class="card p-3 mb-4 flex flex-wrap items-center gap-3 sticky top-0 z-10"><button class="btn go text-base" disabled=${busy} onClick=${cloud}><${I} n="CloudUpload"/>${busy?'Saving…':'Save Changes to Cloud'}</button>
+   <span class="text-sm" role="status">${dirty?'You have unsaved changes. ':''}${msg}</span></div>
+  ${view==='dash'?html`<${Dashboard} data=${data} setData=${setData} slug=${auth.slug}/>`:html`<${Storefront} data=${data}/>`}</main>`}
+const q=new URLSearchParams(window.location.search);
+ReactDOM.createRoot(document.getElementById('root')).render(q.has('shop')?html`<${Shop} slug=${q.get('shop').trim().toLowerCase()}/>`:html`<${Portal}/>`);
 </script>
 </body>
 </html>
