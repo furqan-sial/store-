@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WhatsApp Mini-Store Builder</title>
+<meta name="claude:search" content="A mini online store and WhatsApp order link builder. Merchants edit store settings and products, preview a mobile storefront, and turn a cart into a formatted WhatsApp order message.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style>
+:root{color-scheme:light;--bg:#eef3ef;--card:#fff;--ink:#0f2a22;--mute:#587068;--line:#d5e0d9;--go:#0b7a55;--sun:#f4b63f;--bubble:#d9fdd3;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0a1814;--card:#12261f;--ink:#e8f3ed;--mute:#97b0a6;--line:#264238;--go:#0e8a61;--bubble:#075e46}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0a1814;--card:#12261f;--ink:#e8f3ed;--mute:#97b0a6;--line:#264238;--go:#0e8a61;--bubble:#075e46}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'DM Sans',system-ui,sans-serif}
+h1,h2,h3{font-family:'Bricolage Grotesque',system-ui,sans-serif}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px}
+.in{width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;padding:9px 14px;font-weight:700;border:1px solid var(--line)}
+.go{background:var(--go);color:#fff;border-color:var(--go)}.mute{color:var(--mute)}
+.btn:disabled{opacity:.45}button:focus-visible,a:focus-visible,.in:focus-visible{outline:3px solid var(--sun);outline-offset:1px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script>window.react=window.React</script>
+<script src="https://cdn.jsdelivr.net/npm/lucide-react@0.383.0/dist/umd/lucide-react.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script>
+const {useState,useEffect}=React, html=htm.bind(React.createElement), L=window.LucideReact||{};
+const I=({n,s=18})=>L[n]?React.createElement(L[n],{size:s,'aria-hidden':true}):null;
+const art=(e,c)=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${c}"/><circle cx="50" cy="50" r="34" fill="#fff" opacity=".45"/><text x="50" y="65" font-size="42" text-anchor="middle">${e}</text></svg>`);
+const DEMO={settings:{name:'Anarkali Corner',phone:'',cur:'PKR',fee:200,link:''},products:[
+{id:1,name:'Block-print cotton dupatta',price:1850,cat:'Clothing',stock:true,img:art('🧣','#e58f7b')},
+{id:2,name:'Handmade Peshawari chappal',price:4500,cat:'Footwear',stock:true,img:art('👞','#c9a06a')},
+{id:3,name:'Multani blue pottery mug',price:950,cat:'Home',stock:true,img:art('☕','#5b9bd5')},
+{id:4,name:'Sohan halwa gift box (500 g)',price:1200,cat:'Food',stock:true,img:art('🎁','#f4b63f')}]};
+const KEY='mini-store-v1';
+const load=()=>{try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings&&Array.isArray(d.products))return d}catch(e){}return DEMO};
+const Pic=({p,c})=>{const [bad,setBad]=useState(false);useEffect(()=>setBad(false),[p.img]);return html`<img class=${c+' object-cover'} alt=${p.name} src=${!bad&&p.img?p.img:art('🛍️','#9bb8ab')} onError=${()=>setBad(true)}/>`};
+const Field=({label,children})=>html`<label class="block text-sm font-medium"><span class="mute">${label}</span><div class="mt-1">${children}</div></label>`;
+const blank={name:'',price:'',cat:'',stock:true,img:''};
+
+function Dashboard({data,setData}){
+ const s=data.settings, set=(k,v)=>setData(d=>({...d,settings:{...d.settings,[k]:v}}));
+ const [f,setF]=useState(blank),[del,setDel]=useState(null),[err,setErr]=useState(''),[copied,setCopied]=useState('');
+ const slug=s.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'store';
+ const link=s.link.trim()||'https://ministore.example/'+slug;
+ const save=()=>{if(!f.name.trim()||f.price===''||!(Number(f.price)>=0))return setErr('Add a name and a price of 0 or more.');
+  const p={...f,name:f.name.trim(),cat:f.cat.trim()||'Other',price:Number(f.price),id:f.id||Date.now()};
+  setData(d=>({...d,products:f.id?d.products.map(x=>x.id===p.id?p:x):[...d.products,p]}));setF(blank);setErr('')};
+ const upload=e=>{const file=e.target.files[0];if(!file)return;const im=new Image(),r=new FileReader();
+  im.onload=()=>{const k=Math.min(1,500/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);setF(v=>({...v,img:c.toDataURL('image/jpeg',.75)}))};
+  im.onerror=()=>setErr('That file is not a readable image.');r.onload=()=>im.src=r.result;r.readAsDataURL(file);e.target.value=''};
+ const copy=async()=>{try{await navigator.clipboard.writeText(link);setCopied('Link copied')}catch(e){setCopied('Copy blocked. Select the link and copy it.')}};
+ const inp=(k,type='text',ph='')=>html`<input class="in" type=${type} min="0" placeholder=${ph} value=${f[k]} onChange=${e=>setF({...f,[k]:e.target.value})}/>`;
+ const sinp=(k,ph,type='text')=>html`<input class="in" type=${type} min="0" placeholder=${ph} value=${s[k]} onChange=${e=>set(k,e.target.value)}/>`;
+ return html`<div class="grid lg:grid-cols-[340px_1fr] gap-5 items-start">
+ <div class="space-y-5">
+  <section class="card p-5 space-y-3"><h2 class="text-xl font-extrabold">Store settings</h2>
+   <${Field} label="Store name">${sinp('name','Your store')}<//>
+   <${Field} label="WhatsApp number with country code">${sinp('phone','923XXXXXXXXX','tel')}<//>
+   <div class="grid grid-cols-2 gap-3"><${Field} label="Currency">${sinp('cur','PKR')}<//><${Field} label="Delivery fee">${sinp('fee','0','number')}<//></div>
+   <${Field} label="Public store link (optional)">${sinp('link','Paste your shared page link','url')}<//>
+  </section>
+  <section class="card p-5 space-y-3"><h2 class="text-xl font-extrabold">Your store link</h2>
+   <div class="rounded-xl p-3 text-sm break-all select-all" style=${{background:'var(--bubble)'}}><b>${s.name||'Your store'}</b><br/>${link}</div>
+   ${!s.link.trim()&&html`<p class="text-sm mute">This is a sample address and will not open. Paste a real link above before sharing.</p>`}
+   <div class="flex gap-2"><button class="btn flex-1" onClick=${copy}><${I} n="Copy"/>Copy link</button>
+   <a class="btn go flex-1" target="_blank" rel="noopener noreferrer" href=${'https://wa.me/?text='+encodeURIComponent(`Order from ${s.name} here: ${link}`)}><${I} n="Share2"/>Share to WhatsApp</a></div>
+   <p class="text-sm mute" role="status">${copied}</p></section>
+ </div>
+ <section class="card p-5"><h2 class="text-xl font-extrabold mb-3">${f.id?'Edit product':'Products'}</h2>
+  <div class="grid sm:grid-cols-3 gap-3"><${Field} label="Name">${inp('name')}<//><${Field} label=${'Price ('+s.cur+')'}>${inp('price','number')}<//><${Field} label="Category">${inp('cat')}<//></div>
+  <div class="grid sm:grid-cols-2 gap-3 mt-3"><${Field} label="Image URL">${inp('img','url','https://...')}<//><${Field} label="Or upload a photo"><input class="in" type="file" accept="image/*" onChange=${upload}/><//></div>
+  <div class="flex flex-wrap items-center gap-3 mt-3"><label class="flex items-center gap-2"><input type="checkbox" checked=${f.stock} onChange=${e=>setF({...f,stock:e.target.checked})}/>In stock</label>
+   <button class="btn go" onClick=${save}><${I} n=${f.id?'Check':'Plus'}/>${f.id?'Save product':'Add product'}</button>
+   ${f.id&&html`<button class="btn" onClick=${()=>{setF(blank);setErr('')}}>Cancel</button>`}<span class="text-sm" role="alert">${err}</span></div>
+  <ul class="mt-5">${data.products.map(p=>html`<li key=${p.id} class="flex flex-wrap items-center gap-3 py-3 border-t" style=${{borderColor:'var(--line)'}}>
+   <${Pic} p=${p} c="w-14 h-14 rounded-xl"/><div class="flex-1 min-w-[140px]"><b>${p.name}</b><div class="text-sm mute">${s.cur} ${p.price.toLocaleString()}, ${p.cat}</div></div>
+   <button class="btn text-sm" onClick=${()=>setData(d=>({...d,products:d.products.map(x=>x.id===p.id?{...x,stock:!x.stock}:x)}))}>${p.stock?'In stock':'Sold out'}</button>
+   <button class="btn" aria-label=${'Edit '+p.name} onClick=${()=>setF({...p})}><${I} n="Pencil"/></button>
+   <button class="btn" aria-label=${'Delete '+p.name} onClick=${()=>{if(del!==p.id)return setDel(p.id);setData(d=>({...d,products:d.products.filter(x=>x.id!==p.id)}));if(f.id===p.id)setF(blank)}}>${del===p.id?'Confirm delete':html`<${I} n="Trash2"/>`}</button></li>`)}</ul>
+ </section></div>`}
+
+function Storefront({data}){
+ const s=data.settings, money=n=>`${s.cur} ${n.toLocaleString()}`;
+ const [cat,setCat]=useState('All'),[cart,setCart]=useState({}),[open,setOpen]=useState(false),[who,setWho]=useState({name:'',addr:'',pay:'Cash on Delivery'}),[sent,setSent]=useState(null),[err,setErr]=useState('');
+ const cats=['All',...new Set(data.products.map(p=>p.cat))], active=cats.includes(cat)?cat:'All';
+ const items=data.products.filter(p=>p.stock&&cart[p.id]>0), count=items.reduce((a,p)=>a+cart[p.id],0), sub=items.reduce((a,p)=>a+p.price*cart[p.id],0), fee=Math.max(0,Number(s.fee)||0);
+ const add=(id,n)=>setCart(c=>({...c,[id]:Math.max(0,(c[id]||0)+n)}));
+ const order=()=>{if(!items.length)return setErr('Your cart is empty.');if(!who.name.trim()||!who.addr.trim())return setErr('Enter your name and delivery address.');setErr('');
+  const msg=[`🛒 *New order: ${s.name}*`,'',...items.map((p,i)=>`${i+1}. ${p.name}\n    ${cart[p.id]} × ${money(p.price)} = ${money(p.price*cart[p.id])}`),'',`Subtotal: ${money(sub)}`,`Delivery: ${money(fee)}`,`*Total: ${money(sub+fee)}*`,'',`👤 Name: ${who.name.trim()}`,`📍 Address: ${who.addr.trim()}`,`💳 Payment: ${who.pay}`].join('\n');
+  let n=s.phone.replace(/\D/g,'').replace(/^00/,'');if(/^03\d{9}$/.test(n))n='92'+n.slice(1);
+  const url=`https://wa.me/${n}?text=${encodeURIComponent(msg)}`;setSent({msg,url,n});window.open(url,'_blank','noopener')};
+ return html`<div class="mx-auto max-w-[390px] rounded-[36px] border-8 overflow-hidden relative h-[720px] flex flex-col" style=${{borderColor:'var(--ink)',background:'var(--bg)'}}>
+  <header class="p-4 flex justify-between items-center text-white" style=${{background:'var(--go)'}}><div><h2 class="text-xl font-extrabold">${s.name||'Your store'}</h2><p class="text-sm">Delivery ${money(fee)}</p></div>
+   <button class="btn" style=${{background:'var(--sun)',color:'#0f2a22'}} onClick=${()=>setOpen(true)} aria-label="Open cart"><${I} n="ShoppingBag"/>${count}</button></header>
+  <nav class="flex gap-2 p-3 overflow-x-auto shrink-0">${cats.map(c=>html`<button key=${c} class=${'btn text-sm whitespace-nowrap '+(active===c?'go':'')} onClick=${()=>setCat(c)}>${c}</button>`)}</nav>
+  <div class="flex-1 overflow-y-auto px-3 pb-3"><div class="grid grid-cols-2 gap-3">${data.products.filter(p=>active==='All'||p.cat===active).map(p=>html`<article key=${p.id} class="card overflow-hidden flex flex-col"><${Pic} p=${p} c="w-full aspect-square"/>
+   <div class="p-3 flex-1 flex flex-col gap-2"><h3 class="text-sm font-bold flex-1">${p.name}</h3><b>${money(p.price)}</b>
+   <button class="btn go text-sm" disabled=${!p.stock} onClick=${()=>add(p.id,1)}>${p.stock?(cart[p.id]?`Add more (${cart[p.id]})`:'Add to cart'):'Sold out'}</button></div></article>`)}</div>
+   ${!data.products.length&&html`<p class="mute text-center p-8">No products yet. Add one in the dashboard.</p>`}</div>
+  ${open&&html`<div class="absolute inset-0 flex justify-end" style=${{background:'rgba(0,0,0,.5)'}} onClick=${()=>setOpen(false)}>
+   <aside class="w-[90%] h-full overflow-y-auto p-4 space-y-3" style=${{background:'var(--card)'}} onClick=${e=>e.stopPropagation()}>
+    <div class="flex justify-between items-center"><h3 class="text-xl font-extrabold">Your cart</h3><button class="btn" aria-label="Close cart" onClick=${()=>setOpen(false)}><${I} n="X"/></button></div>
+    ${!items.length&&html`<p class="mute">Add a product to start your order.</p>`}
+    ${items.map(p=>html`<div key=${p.id} class="flex items-center gap-2 text-sm"><div class="flex-1"><b>${p.name}</b><div class="mute">${money(p.price*cart[p.id])}</div></div>
+     <button class="btn" aria-label="Remove one" onClick=${()=>add(p.id,-1)}><${I} n="Minus" s=${14}/></button>${cart[p.id]}<button class="btn" aria-label="Add one" onClick=${()=>add(p.id,1)}><${I} n="Plus" s=${14}/></button></div>`)}
+    <div class="border-t pt-2 text-sm" style=${{borderColor:'var(--line)'}}>Subtotal ${money(sub)}<br/>Delivery ${money(items.length?fee:0)}<br/><b class="text-lg">Total ${money(items.length?sub+fee:0)}</b></div>
+    <input class="in" placeholder="Your name" aria-label="Your name" value=${who.name} onChange=${e=>setWho({...who,name:e.target.value})}/>
+    <textarea class="in" rows="2" placeholder="Delivery address" aria-label="Delivery address" value=${who.addr} onChange=${e=>setWho({...who,addr:e.target.value})}></textarea>
+    <select class="in" aria-label="Payment method" value=${who.pay} onChange=${e=>setWho({...who,pay:e.target.value})}><option>Cash on Delivery</option><option>Bank Transfer</option></select>
+    <p class="text-sm" role="alert">${err}</p><button class="btn go w-full" onClick=${order}><${I} n="Send"/>Place order via WhatsApp</button></aside></div>`}
+  ${sent&&html`<div class="absolute inset-0 p-4 flex items-center" style=${{background:'rgba(0,0,0,.6)'}}><div class="card p-4 w-full space-y-3" role="dialog" aria-label="Order message">
+   <h3 class="text-lg font-extrabold">Your order message</h3><pre class="whitespace-pre-wrap break-words text-sm rounded-2xl rounded-tr-none p-3 max-h-80 overflow-y-auto font-sans" style=${{background:'var(--bubble)'}}>${sent.msg}</pre>
+   <p class="text-sm mute">Press send in WhatsApp to place the order.${!sent.n&&' No store number is set, so WhatsApp will ask you to pick a chat.'}</p>
+   <div class="flex gap-2"><a class="btn go flex-1" href=${sent.url} target="_blank" rel="noopener noreferrer">Open WhatsApp</a><button class="btn" onClick=${()=>setSent(null)}>Close</button></div></div></div>`}
+ </div>`}
+
+function App(){
+ const [data,setData]=useState(load),[view,setView]=useState('dash'),[warn,setWarn]=useState(false);
+ useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(data));setWarn(false)}catch(e){setWarn(true)}},[data]);
+ return html`<main class="max-w-6xl mx-auto p-4"><header class="flex flex-wrap gap-3 justify-between items-center mb-5"><h1 class="text-2xl font-extrabold">Mini-Store Builder</h1>
+  <div class="card flex p-1 gap-1">${[['dash','LayoutDashboard','Merchant dashboard'],['shop','Smartphone','Customer storefront']].map(([v,n,t])=>html`<button key=${v} class=${'btn text-sm '+(view===v?'go':'')} aria-pressed=${view===v} onClick=${()=>setView(v)}><${I} n=${n}/>${t}</button>`)}</div></header>
+  ${warn&&html`<p class="card p-3 mb-4" role="alert">Changes could not be saved in this browser. Try smaller photos.</p>`}
+  ${view==='dash'?html`<${Dashboard} data=${data} setData=${setData}/>`:html`<${Storefront} data=${data}/>`}</main>`}
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
+</script>
+</body>
+</html>
